@@ -1,0 +1,9 @@
+# LORA – Local Offline Retrieval Assistant
+# Python bağımlılıkları
+
+foundry-local>=0.2.0
+openai>=1.0.0
+numpy
+flask
+sentence-transformers
+eval_type_backport
