@@ -1,112 +1,101 @@
-# 🧠 LORA – Local Offline Retrieval Assistant
+# LORA – Local Offline Retrieval Assistant
 
-Microsoft Foundry Local ile tamamen çevrimdışı çalışan, bilgi tabanı belgelerinden kaynak göstererek cevap veren bir soru-cevap asistanı.
+A completely offline Q&A assistant powered by Microsoft Foundry Local that provides cited answers from your knowledge base documents.
 
-Microsoft Türkiye CSU Summer School 2026 programı kapsamında geliştirilmiştir.
-Geliştiren: **Rana** (Yazılım Mühendisliği öğrencisi)
+Developed as part of the Microsoft Türkiye CSU Summer School 2026 program.  
+Developed by: **Rana** (Software Engineering Student)
 
-## Ne Yapar?
+## What Does It Do?
 
-Bilgisayarında bulunan ders notlarını (Markdown ve txt dosyaları) tarar, sorduğun soruya anlamca en yakın paragrafları bulur ve yerel bir dil modeline bu paragrafları vererek kaynaklı bir cevap ürettirir. İnternet bağlantısı gerekmez — model, veritabanı ve tüm hesaplama kendi bilgisayarında çalışır.
+It scans the lecture notes (Markdown and `.txt` files) stored on your computer, finds the paragraphs semantically closest to your question, and feeds them to a local language model to generate a cited answer. No internet connection is required — the model, database, and all computations run locally on your machine.
 
-Örnek:
-
-```
-Soru: Python'da list ve tuple arasındaki fark nedir?
-
-Cevap: List değiştirilebilir (mutable) bir veri yapısıyken, tuple değiştirilemez
-(immutable) bir veri yapısıdır. List'ler köşeli parantez [], tuple'lar ise normal
-parantez () ile tanımlanır. Tuple'lar değiştirilemez olduğu için daha hızlıdır
-ve dictionary key'i olarak kullanılabilir.
-(Kaynak: veri_yapilari.md)
-```
-
-## Nasıl Çalışır? (RAG Mimarisi)
-
-1. **Ingestion** (`ingestion.py`): `docs/` klasöründeki md/txt dosyaları paragraflara
-   bölünür, her paragraf `sentence-transformers` embedding modeliyle (all-MiniLM-L6-v2)
-   vektöre çevrilir ve SQLite veritabanına (`database/rag_store.db`) kaydedilir.
-
-2. **Retrieve** (`retrieval.py`): Kullanıcının sorusu da aynı modelle vektöre çevrilir;
-   kosinüs benzerliği ile veritabanındaki en ilgili 3 paragraf bulunur.
-
-3. **Eşik kontrolü**: En iyi benzerlik puanı `MIN_SIMILARITY_THRESHOLD` (0.1) altındaysa
-   sonuç filtrelenir (uydurma önleme).
-
-4. **Augment + Generate** (`llm.py`): İlgili paragraflar sistem talimatıyla birlikte
-   Foundry Local üzerinden Phi-3.5 Mini modeline verilir; model yalnızca bu bağlamı
-   kullanarak Türkçe cevap üretir ve kaynak dosyayı belirtir.
+Example:
 
 ```
-Kullanıcı → Tarayıcı (index.html)
-               ↓ HTTP POST /api/chat
-             Flask Sunucu (app.py)
-               ↓
-             Retrieval (retrieval.py)
-               ↓ sorgu → embedding → kosinüs benzerliği
-             SQLite Veritabanı (rag_store.db)
-               ↓ en alakalı parçalar
-             LLM (llm.py)
-               ↓ sistem prompt + bağlam + soru
-             Foundry Local SDK → Phi-3.5 Mini
-               ↓
-             Yanıt + Kaynak Atıfları → Tarayıcı
+Question: What is the difference between a list and a tuple in Python?
+
+Answer: While a list is a mutable data structure, a tuple is an immutable data 
+structure. Lists are defined using square brackets [], whereas tuples are defined 
+using parentheses (). Because tuples are immutable, they are faster and can be 
+used as dictionary keys.
+(Source: veri_yapilari.md)
 ```
 
-## Kurulum ve Çalıştırma
+## How Does It Work? (RAG Architecture)
 
-Gereksinimler: macOS veya Windows, Python 3.10+, ~8 GB boş disk (modeller için), 16 GB+ RAM önerilir.
+1. **Ingestion** (`ingestion.py`): `.md`/`.txt` files in the `docs/` folder are split into paragraphs, converted into vectors using the `sentence-transformers` embedding model (`all-MiniLM-L6-v2`), and saved to an SQLite database (`database/rag_store.db`).
+
+2. **Retrieve** (`retrieval.py`): The user's question is also vectorized using the same model, and the top 3 most relevant paragraphs in the database are retrieved via cosine similarity.
+
+3. **Threshold Check**: If the highest similarity score is below `MIN_SIMILARITY_THRESHOLD` (0.1), the results are filtered out (hallucination prevention).
+
+4. **Augment + Generate** (`llm.py`): The relevant paragraphs, along with a system prompt, are passed to the Phi-3.5 Mini model via Foundry Local; the model generates an answer strictly based on this context and cites the source file.
+
+```
+User → Browser (index.html)
+         ↓ HTTP POST /api/chat
+       Flask Server (app.py)
+         ↓
+       Retrieval (retrieval.py)
+         ↓ query → embedding → cosine similarity
+       SQLite Database (rag_store.db)
+         ↓ most relevant chunks
+       LLM (llm.py)
+         ↓ system prompt + context + question
+       Foundry Local SDK → Phi-3.5 Mini
+         ↓
+       Response + Source Citations → Browser
+```
+
+## Installation and Usage
+
+Requirements: macOS or Windows, Python 3.10+, ~8 GB free disk space (for models), 16 GB+ RAM recommended.
 
 ```bash
-# Bağımlılıkları yükle
+# Install dependencies
 pip install -r requirements.txt
 
-# Foundry Local kur (macOS)
+# Install Foundry Local (macOS)
 brew install microsoft/foundry-local/foundry-local
 # Windows: winget install Microsoft.FoundryLocal
 
-# 1) Bilgi bankasını oluştur (docs/ klasöründeki belgeleri işler)
+# 1) Build the knowledge base (processes documents in the docs/ folder)
 python main.py ingest
 
-# 2) Web arayüzünü başlat
+# 2) Start the web interface
 python main.py serve
 
-# veya CLI sohbet modunu başlat
+# Or start the CLI chat mode
 python main.py chat
 ```
 
-İlk çalıştırmada modeller otomatik indirilir (tek seferlik). Kendi notlarını kullanmak için `docs/` klasörüne md/txt dosyalarını koyup `python main.py ingest` komutunu yeniden çalıştırman yeterli.
+Models are downloaded automatically on the first run (one-time setup). To use your own notes, simply place your `.md`/`.txt` files into the `docs/` folder and re-run `python main.py ingest`.
 
-## Dosyalar
+## Files
 
-| Dosya | Açıklama |
-|-------|----------|
-| `config.py` | Merkezi yapılandırma (model adları, chunk boyutu, port vb.) |
-| `ingestion.py` | Belge okuma, YAML front-matter ayrıştırma, parçalama, vektörleştirme |
-| `retrieval.py` | Sorgu vektörleştirme, kosinüs benzerliği hesaplama, sonuç sıralama |
-| `llm.py` | Foundry Local LLM entegrasyonu (GPU→CPU otomatik geçiş) |
-| `app.py` | Flask web sunucusu ve REST API (`/api/chat`, `/api/status`, `/api/upload`) |
-| `main.py` | CLI giriş noktası (ingest / chat / serve / status komutları) |
-| `templates/index.html` | Premium glassmorphism web arayüzü |
-| `docs/` | Bilgi tabanı belgeleri (7 adet Markdown dosyası) |
-| `requirements.txt` | Python bağımlılıkları |
+| File | Description |
+|------|-------------|
+| `config.py` | Central configuration (model names, chunk size, port, etc.) |
+| `ingestion.py` | Document reading, YAML front-matter parsing, chunking, vectorization |
+| `retrieval.py` | Query vectorization, cosine similarity calculation, result ranking |
+| `llm.py` | Foundry Local LLM integration (automatic GPU→CPU fallback) |
+| `app.py` | Flask web server and REST API (`/api/chat`, `/api/status`, `/api/upload`) |
+| `main.py` | CLI entry point (`ingest` / `chat` / `serve` / `status` commands) |
+| `templates/index.html` | Premium glassmorphism web interface |
+| `docs/` | Knowledge base documents (7 Markdown files) |
+| `requirements.txt` | Python dependencies |
 
-## Test Sonuçları ve Tasarım Kararları
+## Test Results and Design Decisions
 
-- **Model seçimi**: Phi-3.5 Mini, Türkçe'de kabul edilebilir kalitede yanıt üretmektedir.
-  Daha küçük modeller hız kazandırsa da kalite düşmektedir (küçük model = hız, büyük model = kalite ödünleşimi).
-- **Embedding modeli**: `all-MiniLM-L6-v2` (sentence-transformers) tamamen yerel ve çevrimdışı çalışır.
-  384 boyutlu vektörler üretir, Türkçe metinlerde yeterli performans gösterir.
-- **Uydurma önleme**: Benzerlik puanı eşiği sayesinde bot, bilgi bankasında olmayan konularda
-  cevap uydurmak yerine dürüstçe bilgi bulunamadığını belirtir.
-- **GPU/CPU fallback**: Model önce GPU'da yüklenmeye çalışılır; VRAM yetersizse otomatik
-  olarak CPU'ya düşer. Kullanıcının müdahalesine gerek kalmaz.
-- **Web arayüzü**: Çalışma sırasında yeni belge yükleme (upload) desteği vardır;
-  `python main.py ingest` tekrar çalıştırmaya gerek kalmadan bilgi tabanı genişletilebilir.
+- **Model Selection**: Phi-3.5 Mini produces acceptable response quality in Turkish. While smaller models offer faster speeds, quality drops (small model = speed vs. large model = quality trade-off).
+- **Embedding Model**: `all-MiniLM-L6-v2` (sentence-transformers) runs completely locally and offline. It generates 384-dimensional vectors and shows sufficient performance on Turkish texts.
+- **Hallucination Prevention**: Thanks to the similarity score threshold, the bot honestly states when information is unavailable rather than fabricating answers on topics missing from the knowledge base.
+- **GPU/CPU Fallback**: The model first attempts to load on the GPU; if VRAM is insufficient, it automatically falls back to the CPU without requiring user intervention.
+- **Web Interface**: Supports uploading new documents at runtime, allowing the knowledge base to be expanded without needing to re-run `python main.py ingest`.
 
-## Kaynaklar
+## References
 
 - [Microsoft Learn — Get started with Foundry Local](https://learn.microsoft.com/en-us/azure/foundry-local/get-started)
 - [Microsoft Learn — Tutorial: Build a RAG application](https://learn.microsoft.com/en-us/azure/foundry-local/tutorials/tutorial-build-rag-app)
 - [Foundry Local SDK Reference](https://learn.microsoft.com/en-us/azure/foundry-local/reference/reference-sdk-current)
-- [Sentence-Transformers Dokümantasyonu](https://www.sbert.net/)
+- [Sentence-Transformers Documentation](https://www.sbert.net/)
